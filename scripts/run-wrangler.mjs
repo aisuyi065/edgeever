@@ -386,29 +386,16 @@ config = configureDemoAssetRouting(config, demoMode === "true");
 const settings = parseToml(config);
 settings.vars = { ...settings.vars, ...Object.fromEntries(Object.entries(runtimeVars).filter(([, value]) => Boolean(value))) };
 const demoEnabled = vars => String(vars?.EDGE_EVER_DEMO_MODE ?? "").trim().toLowerCase() === "true";
-const configureSchedules = (triggers, vars) => {
+const addSchedules = (triggers, vars) => {
   const crons = new Set(triggers?.crons ?? []);
+  crons.add("*/5 * * * *");
   if (demoEnabled(vars)) crons.add(vars.EDGE_EVER_DEMO_RESET_CRON || "0 19 * * *");
-  if (crons.size === 0) return undefined;
   return { ...triggers, crons: [...crons] };
 };
-const schedules = configureSchedules(settings.triggers, settings.vars);
-if (schedules) {
-  settings.triggers = schedules;
-} else {
-  delete settings.triggers;
-}
+settings.triggers = addSchedules(settings.triggers, settings.vars);
 for (const environment of Object.values(settings.env ?? {})) {
   if (environment.triggers || demoEnabled(environment.vars)) {
-    const environmentSchedules = configureSchedules(
-      environment.triggers ?? settings.triggers,
-      environment.vars,
-    );
-    if (environmentSchedules) {
-      environment.triggers = environmentSchedules;
-    } else {
-      delete environment.triggers;
-    }
+    environment.triggers = addSchedules(environment.triggers ?? settings.triggers, environment.vars);
   }
 }
 config = stringifyToml(settings);

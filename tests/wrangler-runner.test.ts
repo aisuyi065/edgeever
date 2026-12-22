@@ -201,7 +201,7 @@ describe("cross-platform Wrangler runner", () => {
     }
   });
 
-  test("does not inject a table migration cron and preserves existing cron triggers", () => {
+  test("schedules table migration on ordinary and demo Workers alongside existing cron triggers", () => {
     const workingDirectory = mkdtempSync(resolve(tmpdir(), "edgeever-migration-cron-"));
     const configPath = resolve(workingDirectory, "custom.toml");
     const cliDirectory = resolve(workingDirectory, "node_modules", "wrangler", "bin");
@@ -227,14 +227,15 @@ describe("cross-platform Wrangler runner", () => {
 
       expect(runWithEnv({}).status).toBe(0);
       const ordinary = readFileSync(resolve(workingDirectory, ".wrangler.generated.toml"), "utf8");
-      expect(Bun.TOML.parse(ordinary).triggers).toBeUndefined();
+      expect(Bun.TOML.parse(ordinary).triggers).toEqual({ crons: ["*/5 * * * *"] });
       for (const definition of ['[triggers]\ncrons = ["15 1 * * *"]', 'triggers.crons = ["15 1 * * *"]', 'triggers = { crons = ["15 1 * * *"] }']) {
         writeFileSync(configPath, `name = "migration-test"\n${definition}\n[vars]\nCUSTOM = "keep"\n[env.staging.triggers]\ncrons = ["0 6 * * *"]\n`);
         expect(runWithEnv({ EDGE_EVER_DEMO_MODE: "TRUE" }).status).toBe(0);
         const settings = Bun.TOML.parse(readFileSync(resolve(workingDirectory, ".wrangler.generated.toml"), "utf8"));
         expect(settings.vars.CUSTOM).toBe("keep");
-        expect(settings.triggers.crons).toEqual(["15 1 * * *", "0 19 * * *"]);
-        expect(settings.env.staging.triggers.crons).toEqual(["0 6 * * *"]);
+        expect(settings.triggers.crons).toEqual(["15 1 * * *", "*/5 * * * *", "0 19 * * *"]);
+        expect(settings.env.staging.triggers.crons).toContain("*/5 * * * *");
+        expect(settings.env.staging.triggers.crons).toContain("0 6 * * *");
       }
     } finally {
       rmSync(workingDirectory, { recursive: true, force: true });
